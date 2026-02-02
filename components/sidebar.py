@@ -77,6 +77,14 @@ def renderizar_sidebar() -> dict:
             label_visibility="collapsed",
         )
 
+        st.markdown("#### Manual de Uso/Operação")
+        manual = st.file_uploader(
+            "Manual",
+            type=["pdf"],
+            key="manual",
+            label_visibility="collapsed",
+        )
+
         st.markdown("---")
 
         # ── Botão de análise ──
@@ -100,5 +108,6 @@ def renderizar_sidebar() -> dict:
         "nota_fiscal": nota_fiscal,
         "fotos": fotos if fotos else [],
         "isos": isos if isos else [],
+        "manual": manual,
         "btn_analisar": btn_analisar,
     }

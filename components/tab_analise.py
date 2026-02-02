@@ -10,6 +10,7 @@ import streamlit as st
 import time
 
 from utils.validar_nf import validar_nota_fiscal
+from utils.validar_manual import validar_manual
 
 
 def renderizar_tab_analise(dados: dict):
@@ -45,6 +46,7 @@ def _mostrar_checklist(certificados, nota_fiscal, fotos, isos):
 # ── Execução da análise ──
 def _executar_analise(dados: dict):
     nota_fiscal = dados["nota_fiscal"]
+    manual = dados["manual"]
 
     st.markdown("### 🔄 Análise em Andamento...")
     st.markdown("---")
@@ -58,6 +60,18 @@ def _executar_analise(dados: dict):
     else:
         st.markdown("#### 🧾 Nota Fiscal")
         st.warning("⚠️ Nenhuma Nota Fiscal enviada.")
+
+    st.markdown("---")
+
+    # ── Validação do Manual ──
+    if manual:
+        st.markdown("#### 📖 Manual de Uso/Operação")
+        with st.spinner("Validando Manual..."):
+            resultado_manual = validar_manual(manual)
+        _renderizar_resultado_manual(resultado_manual)
+    else:
+        st.markdown("#### 📖 Manual de Uso/Operação")
+        st.warning("⚠️ Nenhum Manual enviado.")
 
     st.markdown("---")
 
@@ -108,6 +122,67 @@ def _renderizar_resultado_nf(resultado: dict):
         st.markdown("\n**Indicadores encontrados:**")
         for d in resultado["detalhes_tipo"]:
             st.markdown(f"- 🔍 {d}")
+
+    st.markdown("---")
+
+    # Dados extraídos da NF
+    st.markdown("#### 📋 Dados Extraídos")
+    
+    col1, col2 = st.columns(2)
+    
+    with col1:
+        importador = resultado.get("importador") or "Não identificado"
+        st.markdown(f"**Importador:**  \n{importador}")
+        
+        nf_numero = resultado.get("nf_numero") or "Não identificado"
+        st.markdown(f"**Número NF:**  \n{nf_numero}")
+    
+    with col2:
+        nf_data = resultado.get("nf_data") or "Não identificado"
+        st.markdown(f"**Data Emissão:**  \n{nf_data}")
+        
+        endereco = resultado.get("endereco") or "Não identificado"
+        st.markdown(f"**Endereço:**  \n{endereco}")
+
+    # Lista de pendências
+    if resultado["pendencias"]:
+        st.markdown("\n**Pendências:**")
+        for p in resultado["pendencias"]:
+            st.markdown(f"- ⚠️ {p}")
+
+
+# ── Renderizar resultado do Manual ──
+def _renderizar_resultado_manual(resultado: dict):
+    """Monta a visualização estruturada do resultado da validação do Manual."""
+
+    if resultado["valido"]:
+        st.success("✅ Manual válido — documento está em PT-BR.")
+    else:
+        st.warning("⚠️ Pendências encontradas no Manual.")
+
+    # Detalhes das validações
+    col1, col2 = st.columns(2)
+
+    with col1:
+        label = "✅ É Manual" if resultado["eh_manual"] else "❌ Não é Manual"
+        st.metric("Tipo de Documento", label)
+        
+        # Mostrar keywords encontradas
+        if resultado["keywords_encontradas"]:
+            keywords_str = ", ".join(resultado["keywords_encontradas"][:5])
+            if len(resultado["keywords_encontradas"]) > 5:
+                keywords_str += "..."
+            st.caption(f"Keywords: {keywords_str}")
+
+    with col2:
+        if resultado["eh_portugues"]:
+            label = "✅ Português (BR)"
+            confianca = resultado["confianca_idioma"]
+            st.metric("Idioma", f"{label} ({confianca*100:.0f}%)")
+        else:
+            label = "❌ Outro idioma"
+            confianca = resultado["confianca_idioma"]
+            st.metric("Idioma", f"{label} ({confianca*100:.0f}%)")
 
     # Lista de pendências
     if resultado["pendencias"]:

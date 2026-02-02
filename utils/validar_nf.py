@@ -143,6 +143,147 @@ def _detectar_tipo_nf(texto: str) -> tuple:
     return tipo, detalhes
 
 
+# ==================== EXTRAÇÃO DE DADOS ESPECÍFICOS ====================
+def _extrair_importador(texto: str) -> str | None:
+    """
+    Extrai o nome do importador (emissor da NF de importação).
+    
+    Estratégia:
+    1. Procura linha que contenha LTDA, S.A., ME, EPP ou EIRELI
+    2. Ignora linhas de cabeçalho ("RECEBEMOS DE", "PRODUTOS CONSTANTES")
+    3. Extrai o nome da empresa dessa linha
+    """
+    lines = texto.split('\n')
+    
+    for line in lines:
+        # Pular linhas muito curtas
+        if len(line.strip()) < 10:
+            continue
+        
+        # Pular linhas de cabeçalho
+        if any(palavra in line.upper() for palavra in [
+            'RECEBEMOS',
+            'PRODUTOS CONSTANTES',
+            'NOTA FISCAL INDICADA',
+            'DANFE',
+            'DOCUMENTO AUXILIAR'
+        ]):
+            continue
+        
+        # Buscar linha com indicador de razão social
+        if re.search(r'(LTDA|S\.?A\.?|ME\b|EPP|EIRELI)', line, re.IGNORECASE):
+            # Extrair nome da empresa (até o traço ou CNPJ)
+            # Remove o que vem depois de " - " ou CNPJ
+            nome = re.split(r'\s+-\s+|\s+\d{2}\.\d{3}\.\d{3}', line)[0]
+            nome = nome.strip()
+            
+            # Remover dígitos soltos no final (ex: "EMPRESA LTDA1" → "EMPRESA LTDA")
+            nome = re.sub(r'\d+$', '', nome).strip()
+            
+            # Validar que tem pelo menos 2 palavras
+            if len(nome.split()) >= 2:
+                return nome
+    
+    return None
+
+
+def _extrair_endereco(texto: str) -> str | None:
+    """
+    Extrai o endereço do emissor da NF.
+    
+    Padrões buscados:
+    - Linha com Rodovia/Rua/Avenida seguida de CEP
+    - Endereço geralmente vem logo após o nome da empresa
+    """
+    lines = texto.split('\n')
+    
+    # Procurar linha com indicadores de endereço
+    for i, line in enumerate(lines):
+        # Buscar indicadores de via (Rodovia, Rua, Avenida, etc.)
+        if re.search(r'(Rodovia|Rua|Avenida|Av\.|R\.|Rod\.)', line, re.IGNORECASE):
+            # Pegar a linha e tentar encontrar o CEP
+            endereco_partes = [line]
+            
+            # Se o CEP não está na mesma linha, pegar as próximas linhas
+            if 'CEP' not in line.upper():
+                # Procurar CEP nas próximas 3 linhas
+                for j in range(i+1, min(i+4, len(lines))):
+                    endereco_partes.append(lines[j])
+                    if 'CEP' in lines[j].upper():
+                        break
+            
+            # Juntar as partes
+            endereco_completo = ' '.join(endereco_partes)
+            
+            # Extrair até o CEP (inclusive)
+            m = re.search(
+                r'(.+?CEP:\s*\d{2}\.\d{3}-\d{3})',
+                endereco_completo,
+                re.IGNORECASE
+            )
+            if m:
+                endereco = m.group(1).strip()
+                # Limpar múltiplos espaços
+                endereco = re.sub(r'\s+', ' ', endereco)
+                return endereco
+    
+    return None
+
+
+def _extrair_numero_nf(texto: str) -> str | None:
+    """
+    Extrai o número da Nota Fiscal.
+    
+    Padrões buscados:
+    - "Nº" seguido de quebra de linha e "SÉRIE" e número
+    - "SÉRIE" seguido de número
+    - "NF-e Nº 12345"
+    """
+    # Padrão 1: "SÉRIE" seguido de número (em qualquer linha)
+    m = re.search(r"s[ée]rie\s*[\n\r]*\s*(\d{3,})", texto, re.IGNORECASE)
+    if m:
+        return m.group(1)
+    
+    # Padrão 2: "NF-e" seguido de "Nº" e número
+    m = re.search(r"nf-?e\s+n[ºo°]\s*(\d+)", texto, re.IGNORECASE)
+    if m:
+        return m.group(1)
+    
+    # Padrão 3: "Nº" seguido de número de 4+ dígitos
+    m = re.search(r"n[ºo°]\s*[:\-]?\s*(\d{4,})", texto, re.IGNORECASE)
+    if m:
+        return m.group(1)
+    
+    return None
+
+
+def _extrair_data_emissao(texto: str) -> str | None:
+    """
+    Extrai a data de emissão da NF.
+    
+    Padrões buscados:
+    - "DATA DE EMISSÃO: 20/01/2026"
+    - "DATA EMISSÃO: 20/01/2026 11:35:00"
+    - Formato DD/MM/YYYY ou DD/MM/YYYY HH:MM:SS
+    """
+    # Padrão 1: "DATA DE EMISSÃO:" ou "DATA EMISSÃO:"
+    m = re.search(
+        r"data\s+(?:de\s+)?emiss[ãa]o[:\s]+(\d{2}/\d{2}/\d{4})",
+        texto,
+        re.IGNORECASE
+    )
+    if m:
+        return m.group(1)
+    
+    # Padrão 2: Buscar qualquer data no formato DD/MM/YYYY próxima a "emissão"
+    # Pega contexto de 100 caracteres após "emissão"
+    m = re.search(r"emiss[ãa]o.{0,100}?(\d{2}/\d{2}/\d{4})", texto, re.IGNORECASE)
+    if m:
+        return m.group(1)
+    
+    return None
+
+
 # ==================== FUNÇÃO PRINCIPAL ====================
 def validar_nota_fiscal(arquivo) -> dict:
     """
@@ -159,6 +300,10 @@ def validar_nota_fiscal(arquivo) -> dict:
             "tipo_nf": str | None,         ← 'entrada', 'saida', ou None
             "eh_importacao": bool,         ← é entrada (importação)?
             "detalhes_tipo": list[str],    ← indicadores que determinaram o tipo
+            "importador": str | None,      ← nome do importador (emissor)
+            "endereco": str | None,        ← endereço do emissor
+            "nf_numero": str | None,       ← número da NF
+            "nf_data": str | None,         ← data de emissão
             "texto_extraido": str,         ← texto completo (para uso posterior)
             "pendencias": list[str],       ← lista de problemas encontrados
         }
@@ -169,6 +314,10 @@ def validar_nota_fiscal(arquivo) -> dict:
         "tipo_nf": None,
         "eh_importacao": False,
         "detalhes_tipo": [],
+        "importador": None,
+        "endereco": None,
+        "nf_numero": None,
+        "nf_data": None,
         "texto_extraido": "",
         "pendencias": [],
     }
@@ -211,6 +360,30 @@ def validar_nota_fiscal(arquivo) -> dict:
     else:
         # tipo == 'entrada' → é importação
         resultado["eh_importacao"] = True
+
+    # ── Extração de dados específicos ──
+    resultado["importador"] = _extrair_importador(texto)
+    resultado["endereco"] = _extrair_endereco(texto)
+    resultado["nf_numero"] = _extrair_numero_nf(texto)
+    resultado["nf_data"] = _extrair_data_emissao(texto)
+
+    # Verificar se conseguiu extrair dados essenciais
+    if not resultado["importador"]:
+        resultado["pendencias"].append(
+            "Não foi possível identificar o importador (emissor) na NF."
+        )
+    if not resultado["endereco"]:
+        resultado["pendencias"].append(
+            "Não foi possível identificar o endereço do emissor na NF."
+        )
+    if not resultado["nf_numero"]:
+        resultado["pendencias"].append(
+            "Não foi possível identificar o número da NF."
+        )
+    if not resultado["nf_data"]:
+        resultado["pendencias"].append(
+            "Não foi possível identificar a data de emissão da NF."
+        )
 
     # ── Resultado geral ──
     resultado["valido"] = len(resultado["pendencias"]) == 0
