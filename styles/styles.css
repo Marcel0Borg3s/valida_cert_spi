@@ -1,0 +1,63 @@
+/* ===================== HEADER ===================== */
+.main-header {
+    font-size: 2.5rem;
+    font-weight: bold;
+    color: #1f77b4;
+    margin-bottom: 0.5rem;
+}
+
+.sub-header {
+    font-size: 1.2rem;
+    color: #666;
+    margin-bottom: 2rem;
+}
+
+/* ===================== STATUS BOXES ===================== */
+.status-box {
+    padding: 1rem;
+    border-radius: 0.5rem;
+    margin: 1rem 0;
+}
+
+.status-pendente {
+    background-color: #fff3cd;
+    border-left: 4px solid #ffc107;
+}
+
+.status-completo {
+    background-color: #d4edda;
+    border-left: 4px solid #28a745;
+}
+
+.status-erro {
+    background-color: #f8d7da;
+    border-left: 4px solid #dc3545;
+}
+
+/* ===================== SIDEBAR ===================== */
+.sidebar-section-title {
+    font-size: 1rem;
+    font-weight: bold;
+    color: #444;
+    margin-top: 0.8rem;
+    margin-bottom: 0.3rem;
+}
+
+/* ===================== TABS ===================== */
+.tab-content {
+    padding-top: 1rem;
+}
+
+/* ===================== METRICS ===================== */
+.metric-container {
+    text-align: center;
+    padding: 0.5rem;
+}
+
+/* ===================== FOOTER ===================== */
+.footer {
+    margin-top: 2rem;
+    color: #999;
+    font-size: 0.8rem;
+    text-align: center;
+}
